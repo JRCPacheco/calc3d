@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Preço de Impressão 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <script src="lazy-loading.js" defer></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .tooltip {
+            position: relative;
+            display: inline-block;
+        }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 200px;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -100px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 12px;
+        }
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white rounded-xl shadow-2xl p-6 sm:p-8 w-full max-w-4xl">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-800">&lt;/&gt; Studio 3D</h1>
+            <div class="flex gap-2 flex-wrap">
+                <button id="preset-btn" class="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                    Presets
+                </button>
+                <button id="clear-btn" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors text-sm">
+                    Limpar
+                </button>
+            </div>
+        </div>
+        
+        <p class="text-center text-gray-600 mb-8">Calculadora de Preços para Impressão 3D</p>
+
+        <!-- Modal de Presets -->
+        <div id="preset-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+                <h2 class="text-2xl font-bold mb-4">Escolha um Preset</h2>
+                <div class="space-y-2">
+                    <button class="preset-option w-full text-left p-3 rounded-lg hover:bg-gray-100 border border-gray-200" data-preset="pla">
+                        <strong>PLA Básico</strong> - R$ 129,90/kg, 150W
+                    </button>
+                    <button class="preset-option w-full text-left p-3 rounded-lg hover:bg-gray-100 border border-gray-200" data-preset="petg">
+                        <strong>PETG Premium</strong> - R$ 150/kg, 180W
+                    </button>
+                    <button class="preset-option w-full text-left p-3 rounded-lg hover:bg-gray-100 border border-gray-200" data-preset="abs">
+                        <strong>ABS</strong> - R$ 130/kg, 200W
+                    </button>
+                    <button class="preset-option w-full text-left p-3 rounded-lg hover:bg-gray-100 border border-gray-200" data-preset="tpu">
+                        <strong>TPU Flexível</strong> - R$ 180/kg, 150W
+                    </button>
+                </div>
+                <button id="close-modal" class="mt-4 w-full bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400">
+                    Fechar
+                </button>
+            </div>
+        </div>
+
+        <!-- Opção para mostrar/ocultar Informações do Orçamento -->
+        <div class="mb-4 flex items-center">
+            <label class="inline-flex items-center mr-4 font-medium text-gray-700">
+                <span class="mr-2">Gerar orçamento:</span>
+            </label>
+            <label class="inline-flex items-center mr-4">
+                <input type="radio" name="budget_option" value="no" class="form-radio h-4 w-4 text-purple-600" id="budget_no" checked>
+                <span class="ml-2">Não</span>
+            </label>
+            <label class="inline-flex items-center">
+                <input type="radio" name="budget_option" value="yes" class="form-radio h-4 w-4 text-purple-600" id="budget_yes">
+                <span class="ml-2">Sim</span>
+            </label>
+        </div>
+
+        <!-- Informações do Orçamento -->
+        <div id="budget_info_section" class="bg-gradient-to-r from-purple-50 to-pink-50 p-4 rounded-lg border border-purple-200 mb-6 hidden">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Informações do Orçamento</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="client_name" class="block text-sm font-medium text-gray-700">Nome do Cliente</label>
+                    <input type="text" id="client_name" placeholder="Ex: João Silva" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                </div>
+                <div>
+                    <label for="project_name" class="block text-sm font-medium text-gray-700">Nome do Projeto</label>
+                    <input type="text" id="project_name" placeholder="Ex: Miniatura Personalizada" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                </div>
+                <div>
+                    <label for="validity_days" class="block text-sm font-medium text-gray-700">Validade (dias)</label>
+                    <input type="number" id="validity_days" value="15" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                </div>
+                <div>
+                    <label for="quote_number" class="block text-sm font-medium text-gray-700">Nº Orçamento</label>
+                    <input type="text" id="quote_number" placeholder="Auto-gerado" readonly class="mt-1 block w-full rounded-md border-gray-300 bg-gray-50 shadow-sm p-2 border">
+                </div>
+            </div>
+            <div class="mt-4">
+                <label for="observations" class="block text-sm font-medium text-gray-700">Observações</label>
+                <textarea id="observations" rows="2" placeholder="Informações adicionais sobre o projeto..." class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border"></textarea>
+            </div>
+        </div>
+
+        <div id="calculator-inputs" class="space-y-6">
+            <!-- Seção de Custos de Matéria-Prima -->
+            <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-200">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">1. Custos de Matéria-Prima</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="filamento_weight" class="block text-sm font-medium text-gray-700">
+                            Peso da Peça (g)
+                            <span class="tooltip ml-1 text-blue-600 cursor-help">ℹ️
+                                <span class="tooltiptext">Peso do objeto sem suportes</span>
+                            </span>
+                        </label>
+                        <input type="number" id="filamento_weight" value="50" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="support_weight" class="block text-sm font-medium text-gray-700">
+                            Peso dos Suportes (g)
+                            <span class="tooltip ml-1 text-blue-600 cursor-help">ℹ️
+                                <span class="tooltiptext">Material usado em suportes</span>
+                            </span>
+                        </label>
+                        <input type="number" id="support_weight" value="5" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="spool_cost" class="block text-sm font-medium text-gray-700">Custo do Rolo (R$)</label>
+                        <input type="number" id="spool_cost" value="129.90" min="0" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="spool_weight" class="block text-sm font-medium text-gray-700">Peso do Rolo (g)</label>
+                        <input type="number" id="spool_weight" value="1000" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção de Custos Operacionais -->
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 p-4 rounded-lg border border-green-200">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">2. Custos Operacionais</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="printer_model" class="block text-sm font-medium text-gray-700">
+                            Modelo da Impressora
+                            <span class="tooltip ml-1 text-blue-600 cursor-help">ℹ️
+                                <span class="tooltiptext">Selecione sua impressora 3D</span>
+                            </span>
+                        </label>
+                        <select id="printer_model" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                            <optgroup label="Bambu Lab">
+                                <option value="120" selected>A1 (120W)</option>
+                                <option value="80">A1 Mini (80W)</option>
+                                <option value="350">X1 Carbon (350W)</option>
+                                <option value="350">P1P / P1S (350W)</option>
+                                <option value="600">X1E (600W)</option>
+                                <option value="1320">H2D (1320W)</option>
+                            </optgroup>
+                            <optgroup label="Creality">
+                                <option value="120">Ender 3 V2 (120W)</option>
+                                <option value="150">Ender 3 S1 Pro (150W)</option>
+                                <option value="220">K1 (220W)</option>
+                                <option value="350">K1 Max (350W)</option>
+                                <option value="300">CR-10 Smart Pro (300W)</option>
+                            </optgroup>
+                            <optgroup label="Anycubic">
+                                <option value="100">Kobra 2 (100W)</option>
+                                <option value="150">Kobra Max (150W)</option>
+                                <option value="45">Photon Mono 2 (45W)</option>
+                                <option value="60">Photon Mono X2 (60W)</option>
+                                <option value="120">Vyper (120W)</option>
+                            </optgroup>
+                            <optgroup label="Elegoo">
+                                <option value="60">Mars 4 Ultra (60W)</option>
+                                <option value="55">Mars 3 Pro (55W)</option>
+                                <option value="70">Saturn 3 Ultra (70W)</option>
+                                <option value="150">Neptune 4 Pro (150W)</option>
+                            </optgroup>
+                            <optgroup label="FlashForge">
+                                <option value="100">Adventurer 3 (100W)</option>
+                                <option value="150">Adventurer 4 (150W)</option>
+                                <option value="300">Creator Pro 2 (300W)</option>
+                                <option value="350">Guider 2 (350W)</option>
+                            </optgroup>
+                            <optgroup label="Personalizado">
+                                <option value="custom">Outro (personalizado)</option>
+                            </optgroup>
+                        </select>
+                        
+                        <div id="custom_wattage_container" class="mt-2 hidden">
+                            <label for="printer_wattage" class="block text-sm font-medium text-gray-700">
+                                Consumo Personalizado (Watts)
+                            </label>
+                            <input type="number" id="printer_wattage" value="120" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Tempo de Impressão</label>
+                        <div class="flex gap-2">
+                            <div class="flex-1">
+                                <input type="number" id="print_time_hours" value="3" min="0" placeholder="Horas" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border text-center">
+                                <span class="text-xs text-gray-500 mt-1 block text-center">h</span>
+                            </div>
+                            <div class="flex-1">
+                                <input type="number" id="print_time_minutes" value="0" min="0" max="59" placeholder="Min" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border text-center">
+                                <span class="text-xs text-gray-500 mt-1 block text-center">min</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="energy_rate" class="block text-sm font-medium text-gray-700">Tarifa de Energia (R$/kWh)</label>
+                        <input type="number" id="energy_rate" value="0.80" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="equipment_wear" class="block text-sm font-medium text-gray-700">
+                            Custo de Desgaste (R$)
+                            <span class="tooltip ml-1 text-blue-600 cursor-help">ℹ️
+                                <span class="tooltiptext">Manutenção, bicos, correias, etc.</span>
+                            </span>
+                        </label>
+                        <input type="number" id="equipment_wear" value="0.50" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Seção de Custos de Mão de Obra e Outros -->
+            <div class="bg-gradient-to-r from-amber-50 to-orange-50 p-4 rounded-lg border border-amber-200">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">3. Outros Custos e Lucro</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="hourly_rate" class="block text-sm font-medium text-gray-700">Valor da sua Hora (R$/hora)</label>
+                        <input type="number" id="hourly_rate" value="30" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">
+                            Tempo de Pós-Processamento
+                            <span class="tooltip ml-1 text-blue-600 cursor-help">ℹ️
+                                <span class="tooltiptext">Lixamento, pintura, montagem</span>
+                            </span>
+                        </label>
+                        <div class="flex gap-2">
+                            <div class="flex-1">
+                                <input type="number" id="post_processing_hours" value="0" min="0" placeholder="Horas" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border text-center">
+                                <span class="text-xs text-gray-500 mt-1 block text-center">h</span>
+                            </div>
+                            <div class="flex-1">
+                                <input type="number" id="post_processing_minutes" value="30" min="0" max="59" placeholder="Min" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border text-center">
+                                <span class="text-xs text-gray-500 mt-1 block text-center">min</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="design_time" class="block text-sm font-medium text-gray-700">Tempo de Design (horas)</label>
+                        <input type="number" id="design_time" value="0" min="0" step="0.1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="packaging_cost" class="block text-sm font-medium text-gray-700">Embalagem e Envio (R$)</label>
+                        <input type="number" id="packaging_cost" value="5.00" step="0.01" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="quantity" class="block text-sm font-medium text-gray-700">Quantidade de Peças</label>
+                        <input type="number" id="quantity" value="1" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="profit_margin" class="block text-sm font-medium text-gray-700">Margem de Lucro (%)</label>
+                        <input type="number" id="profit_margin" value="100" min="0" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button id="calculate-btn" class="mt-8 w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-semibold py-3 rounded-lg shadow-md hover:from-indigo-700 hover:to-purple-700 transition-all transform hover:scale-105">
+            Calcular Preço
+        </button>
+
+        <div id="results" class="mt-8 p-6 bg-gradient-to-r from-green-50 to-emerald-50 border-l-4 border-green-500 rounded-lg hidden">
+            <h2 class="text-2xl font-bold text-green-800 mb-4">Resultados</h2>
+            
+            <!-- Breakdown Detalhado -->
+            <div class="bg-white p-4 rounded-lg mb-4 shadow-sm">
+                <h3 class="font-semibold text-gray-700 mb-3">Breakdown de Custos:</h3>
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-600">💰 Filamento:</span>
+                        <span id="cost-filament" class="font-semibold"></span>
+                    </div>
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-600">⚡ Energia:</span>
+                        <span id="cost-energy" class="font-semibold"></span>
+                    </div>
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-600">🔧 Desgaste:</span>
+                        <span id="cost-wear" class="font-semibold"></span>
+                    </div>
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-600">👨‍💼 Mão de Obra:</span>
+                        <span id="cost-labor" class="font-semibold"></span>
+                    </div>
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-600">📦 Embalagem:</span>
+                        <span id="cost-packaging" class="font-semibold"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-green-700">
+                <div class="bg-white p-4 rounded-lg shadow-sm">
+                    <p class="text-sm text-gray-600">Custo Total de Produção (unitário):</p>
+                    <p id="total-cost-unit" class="text-2xl font-bold text-indigo-600"></p>
+                </div>
+                
+                <div class="bg-white p-4 rounded-lg shadow-sm" id="quantity-section">
+                    <p class="text-sm text-gray-600">Custo Total (quantidade):</p>
+                    <p id="total-cost-quantity" class="text-2xl font-bold text-purple-600"></p>
+                </div>
+                
+                <div class="bg-white p-4 rounded-lg shadow-sm">
+                    <p class="text-sm text-gray-600">Preço de Venda Sugerido (unitário):</p>
+                    <p id="suggested-price" class="text-3xl font-bold text-green-600"></p>
+                </div>
+                
+                <div class="bg-white p-4 rounded-lg shadow-sm" id="total-section">
+                    <p class="text-sm text-gray-600">Total a Receber (quantidade):</p>
+                    <p id="total-revenue" class="text-3xl font-bold text-green-700"></p>
+                </div>
+            </div>
+
+            <!-- Botões de Exportação -->
+            <div class="mt-6 flex gap-3 flex-wrap">
+                <button id="export-pdf-btn" class="flex-1 bg-red-600 text-white font-semibold py-3 rounded-lg shadow-md hover:bg-red-700 transition-colors">
+                    📄 Exportar PDF
+                </button>
+                <button id="export-csv-btn" class="flex-1 bg-green-600 text-white font-semibold py-3 rounded-lg shadow-md hover:bg-green-700 transition-colors">
+                    📊 Exportar CSV
+                </button>
+            </div>
+        </div>
+
+        <div id="error-message" class="mt-4 p-4 text-red-700 bg-red-100 rounded-lg hidden">
+            Por favor, preencha todos os campos com valores válidos.
+        </div>
+    </div>
+
+    <script>
+        // Aguardar o carregamento do DOM antes de executar o código
+        // Função para carregar jsPDF sob demanda
+function loadJsPDF(callback) {
+    if (window.jspdf && window.jspdf.jsPDF) {
+        // jsPDF já está carregado
+        callback();
+        return;
+    }
+    
+    // Criar e carregar o script dinamicamente
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    script.onload = callback;
+    document.head.appendChild(script);
+}
+
+// Função throttle para limitar a frequência de execução
+function throttle(func, limit) {
+    let inThrottle;
+    return function() {
+        const args = arguments;
+        const context = this;
+        if (!inThrottle) {
+            func.apply(context, args);
+            inThrottle = true;
+            setTimeout(() => inThrottle = false, limit);
+        }
+    };
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+            // Inicialização sem referência direta ao jsPDF
+            
+            // Lógica para mostrar/ocultar seção de orçamento
+            const budgetYes = document.getElementById('budget_yes');
+            const budgetNo = document.getElementById('budget_no');
+            const budgetInfoSection = document.getElementById('budget_info_section');
+            
+            // Função para mostrar/ocultar a seção de orçamento
+            function toggleBudgetSection() {
+                if (budgetYes.checked) {
+                    budgetInfoSection.classList.remove('hidden');
+                } else {
+                    budgetInfoSection.classList.add('hidden');
+                }
+            }
+            
+            // Adicionar event listeners
+            budgetYes.addEventListener('change', toggleBudgetSection);
+            budgetNo.addEventListener('change', toggleBudgetSection);
+            
+            // Inicializar estado
+            toggleBudgetSection();
+            
+            // Inicializa o dropdown de impressoras
+            const printerModelSelect = document.getElementById('printer_model');
+            const customWattageContainer = document.getElementById('custom_wattage_container');
+            const printerWattageInput = document.getElementById('printer_wattage');
+            
+            printerModelSelect.addEventListener('change', function() {
+                if (this.value === 'custom') {
+                    customWattageContainer.classList.remove('hidden');
+                } else {
+                    customWattageContainer.classList.add('hidden');
+                    printerWattageInput.value = this.value;
+                }
+            });
+            
+            // Inicializa com o valor da Bambu Lab A1
+            printerWattageInput.value = printerModelSelect.value;
+            
+            // Presets de materiais
+            const presets = {
+                pla: { spool_cost: 129.90, spool_weight: 1000, printer_wattage: 150, energy_rate: 0.80 },
+                petg: { spool_cost: 150, spool_weight: 1000, printer_wattage: 180, energy_rate: 0.80 },
+                abs: { spool_cost: 130, spool_weight: 1000, printer_wattage: 200, energy_rate: 0.80 },
+                tpu: { spool_cost: 180, spool_weight: 1000, printer_wattage: 150, energy_rate: 0.80 }
+            };
+
+            // Variável global para armazenar último cálculo
+            let lastCalculation = null;
+            
+            // Cache de elementos DOM frequentemente acessados
+            const elements = {
+                quoteNumber: document.getElementById('quote_number'),
+                presetModal: document.getElementById('preset-modal'),
+                errorMessage: document.getElementById('error-message'),
+                results: document.getElementById('results')
+            };
+
+            // Gerar número de orçamento
+            function generateQuoteNumber() {
+                const saved = getCookie('last_quote_number');
+                const num = saved ? parseInt(saved) + 1 : 1;
+                document.cookie = `last_quote_number=${num}; max-age=31536000; path=/`;
+                return String(num).padStart(4, '0');
+            }
+
+            function getCookie(name) {
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    const [key, value] = cookie.trim().split('=');
+                    if (key === name) return value;
+                }
+                return null;
+            }
+
+            // Inicializar número do orçamento
+            elements.quoteNumber.value = generateQuoteNumber();
+
+            // Carregar dados salvos
+            loadSavedData();
+
+            // Configurar event listeners usando delegação de eventos quando possível
+            document.getElementById('calculate-btn').addEventListener('click', calculatePrice);
+            document.getElementById('export-pdf-btn').addEventListener('click', function() {
+                loadJsPDF(exportPDF);
+            });
+            document.getElementById('export-csv-btn').addEventListener('click', exportCSV);
+            document.getElementById('preset-btn').addEventListener('click', () => {
+                elements.presetModal.classList.remove('hidden');
+            });
+            document.getElementById('close-modal').addEventListener('click', () => {
+                elements.presetModal.classList.add('hidden');
+            });
+            document.getElementById('clear-btn').addEventListener('click', clearData);
+
+            // Usar delegação de eventos para os presets
+            document.querySelector('.space-y-2').addEventListener('click', (e) => {
+                if (e.target.closest('.preset-option')) {
+                    const presetName = e.target.closest('.preset-option').dataset.preset;
+                    applyPreset(presetName);
+                    elements.presetModal.classList.add('hidden');
+                }
+            });
+
+            // Usar throttle para o evento de change nos inputs
+            const throttledSaveData = throttle(saveData, 500);
+            document.getElementById('calculator-inputs').addEventListener('change', (e) => {
+                if (e.target.tagName === 'INPUT') {
+                    throttledSaveData();
+                }
+            });
+
+        // Função para aplicar presets de materiais
+        function applyPreset(presetName) {
+            const preset = presets[presetName];
+            document.getElementById('spool_cost').value = preset.spool_cost;
+            document.getElementById('spool_weight').value = preset.spool_weight;
+            document.getElementById('printer_wattage').value = preset.printer_wattage;
+            document.getElementById('energy_rate').value = preset.energy_rate;
+            saveData();
+        }
+        
+        // Função throttle para limitar a frequência de execução de funções
+        function throttle(func, limit) {
+            let inThrottle;
+            return function() {
+                const args = arguments;
+                const context = this;
+                if (!inThrottle) {
+                    func.apply(context, args);
+                    inThrottle = true;
+                    setTimeout(() => inThrottle = false, limit);
+                }
+            };
+        }
+
+        function saveData() {
+            const data = {
+                client_name: document.getElementById('client_name').value,
+                project_name: document.getElementById('project_name').value,
+                validity_days: document.getElementById('validity_days').value,
+                observations: document.getElementById('observations').value,
+                filamento_weight: document.getElementById('filamento_weight').value,
+                support_weight: document.getElementById('support_weight').value,
+                spool_cost: document.getElementById('spool_cost').value,
+                spool_weight: document.getElementById('spool_weight').value,
+                printer_wattage: document.getElementById('printer_wattage').value,
+                print_time_hours: document.getElementById('print_time_hours').value,
+                print_time_minutes: document.getElementById('print_time_minutes').value,
+                energy_rate: document.getElementById('energy_rate').value,
+                equipment_wear: document.getElementById('equipment_wear').value,
+                hourly_rate: document.getElementById('hourly_rate').value,
+                post_processing_hours: document.getElementById('post_processing_hours').value,
+                post_processing_minutes: document.getElementById('post_processing_minutes').value,
+                design_time: document.getElementById('design_time').value,
+                packaging_cost: document.getElementById('packaging_cost').value,
+                quantity: document.getElementById('quantity').value,
+                profit_margin: document.getElementById('profit_margin').value
+            };
+            
+            document.cookie = `calc_data=${JSON.stringify(data)}; max-age=31536000; path=/`;
+        }
+
+        function loadSavedData() {
+            const savedData = getCookie('calc_data');
+            if (savedData) {
+                const data = JSON.parse(decodeURIComponent(savedData));
+                Object.keys(data).forEach(key => {
+                    const element = document.getElementById(key);
+                    if (element && key !== 'quote_number') element.value = data[key];
+                });
+            }
+        }
+
+        function clearData() {
+            if (confirm('Deseja realmente limpar todos os dados salvos?')) {
+                document.cookie = 'calc_data=; max-age=0; path=/';
+                location.reload();
+            }
+        }
+
+        function calculatePrice() {
+            // Usar uma função auxiliar para obter valores numéricos dos inputs
+            const getNumericValue = (id) => parseFloat(document.getElementById(id).value) || 0;
+            
+            // Obter todos os valores de uma vez
+            const filamentoWeight = getNumericValue('filamento_weight');
+            const supportWeight = getNumericValue('support_weight');
+            const spoolCost = getNumericValue('spool_cost');
+            const spoolWeight = getNumericValue('spool_weight');
+            const printerWattage = getNumericValue('printer_wattage');
+            const printTimeHours = getNumericValue('print_time_hours');
+            const printTimeMinutes = getNumericValue('print_time_minutes');
+            const printTime = printTimeHours + (printTimeMinutes / 60);
+            const energyRate = getNumericValue('energy_rate');
+            const equipmentWear = getNumericValue('equipment_wear');
+            const hourlyRate = getNumericValue('hourly_rate');
+            const postProcessingHours = getNumericValue('post_processing_hours');
+            const postProcessingMinutes = getNumericValue('post_processing_minutes');
+            const postProcessingTime = postProcessingHours + (postProcessingMinutes / 60);
+            const designTime = getNumericValue('design_time');
+            const packagingCost = getNumericValue('packaging_cost');
+            const quantity = getNumericValue('quantity') || 1; // Garantir que quantidade seja pelo menos 1
+            const profitMargin = getNumericValue('profit_margin');
+
+            // Validar valores essenciais
+            if (spoolWeight === 0 || isNaN(spoolCost) || isNaN(filamentoWeight)) {
+                elements.errorMessage.classList.remove('hidden');
+                elements.results.classList.add('hidden');
+                return;
+            }
+
+            elements.errorMessage.classList.add('hidden');
+
+            // Cálculos
+            const costPerGram = spoolCost / spoolWeight;
+            const filamentCost = (filamentoWeight + supportWeight) * costPerGram;
+            const printerKWh = printerWattage / 1000;
+            const energyCost = printerKWh * printTime * energyRate;
+            const totalWorkTime = printTime + postProcessingTime + designTime;
+            const laborCost = totalWorkTime * hourlyRate;
+            const totalCostUnit = filamentCost + energyCost + equipmentWear + laborCost + packagingCost;
+            const totalCostQuantity = totalCostUnit * quantity;
+            const suggestedPriceUnit = totalCostUnit * (1 + (profitMargin / 100));
+            const totalRevenue = suggestedPriceUnit * quantity;
+
+            // Salvar para exportação
+            lastCalculation = {
+                clientName: document.getElementById('client_name').value,
+                projectName: document.getElementById('project_name').value,
+                quoteNumber: document.getElementById('quote_number').value,
+                validityDays: document.getElementById('validity_days').value,
+                observations: document.getElementById('observations').value,
+                date: new Date().toLocaleDateString('pt-BR'),
+                filamentoWeight,
+                supportWeight,
+                spoolCost,
+                spoolWeight,
+                printerWattage,
+                printTimeHours,
+                printTimeMinutes,
+                energyRate,
+                equipmentWear,
+                hourlyRate,
+                postProcessingHours,
+                postProcessingMinutes,
+                designTime,
+                packagingCost,
+                quantity,
+                profitMargin,
+                filamentCost,
+                energyCost,
+                laborCost,
+                totalCostUnit,
+                totalCostQuantity,
+                suggestedPriceUnit,
+                totalRevenue
+            };
+
+            const formatter = new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+            });
+
+            // Função auxiliar para atualizar elementos de texto
+            const updateTextContent = (id, value) => {
+                document.getElementById(id).textContent = formatter.format(value);
+            };
+            
+            // Atualizar todos os elementos de uma vez
+            updateTextContent('cost-filament', filamentCost);
+            updateTextContent('cost-energy', energyCost);
+            updateTextContent('cost-wear', equipmentWear);
+            updateTextContent('cost-labor', laborCost);
+            updateTextContent('cost-packaging', packagingCost);
+            updateTextContent('total-cost-unit', totalCostUnit);
+            updateTextContent('total-cost-quantity', totalCostQuantity);
+            updateTextContent('suggested-price', suggestedPriceUnit);
+            updateTextContent('total-revenue', totalRevenue);
+
+            // Mostrar/ocultar seções de quantidade
+            if (quantity > 1) {
+                document.getElementById('quantity-section').classList.remove('hidden');
+                document.getElementById('total-section').classList.remove('hidden');
+            } else {
+                document.getElementById('quantity-section').classList.add('hidden');
+                document.getElementById('total-section').classList.add('hidden');
+            }
+
+            document.getElementById('results').classList.remove('hidden');
+            saveData();
+        }
+
+        function exportPDF() {
+    // Verificar se jsPDF está disponível
+    if (!window.jspdf) {
+        alert("Carregando recursos necessários. Por favor, tente novamente em alguns segundos.");
+        loadJsPDF(exportPDF);
+        return;
+    }
+    
+    const { jsPDF } = window.jspdf;
+            if (!lastCalculation) {
+                alert('Por favor, calcule o preço primeiro!');
+                return;
+            }
+
+            const doc = new jsPDF();
+            const calc = lastCalculation;
+            const formatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+            
+            // Cabeçalho
+            doc.setFillColor(102, 126, 234);
+            doc.rect(0, 0, 210, 40, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(24);
+            doc.setFont(undefined, 'bold');
+            doc.text('</> Studio 3D', 105, 20, { align: 'center' });
+            doc.setFontSize(12);
+            doc.setFont(undefined, 'normal');
+            doc.text('Orçamento de Impressão 3D', 105, 30, { align: 'center' });
+
+            // Informações do Orçamento
+            doc.setTextColor(0, 0, 0);
+            doc.setFontSize(10);
+            let y = 50;
+            doc.setFont(undefined, 'bold');
+            doc.text('INFORMAÇÕES DO ORÇAMENTO', 20, y);
+            doc.setFont(undefined, 'normal');
+            y += 7;
+            doc.text(`Orçamento Nº: ${calc.quoteNumber}`, 20, y);
+            doc.text(`Data: ${calc.date}`, 120, y);
+            y += 6;
+            const validUntil = new Date();
+            validUntil.setDate(validUntil.getDate() + parseInt(calc.validityDays));
+            doc.text(`Válido até: ${validUntil.toLocaleDateString('pt-BR')}`, 120, y);
+            
+            if (calc.clientName) {
+                y += 6;
+                doc.text(`Cliente: ${calc.clientName}`, 20, y);
+            }
+            if (calc.projectName) {
+                y += 6;
+                doc.text(`Projeto: ${calc.projectName}`, 20, y);
+            }
+
+            // Especificações Técnicas
+            y += 12;
+            doc.setFont(undefined, 'bold');
+            doc.text('ESPECIFICAÇÕES TÉCNICAS', 20, y);
+            doc.setFont(undefined, 'normal');
+            y += 7;
+            doc.text(`Peso da Peça: ${calc.filamentoWeight}g`, 20, y);
+            doc.text(`Peso dos Suportes: ${calc.supportWeight}g`, 120, y);
+            y += 6;
+            doc.text(`Tempo de Impressão: ${calc.printTimeHours}h ${calc.printTimeMinutes}min`, 20, y);
+            doc.text(`Pós-Processamento: ${calc.postProcessingHours}h ${calc.postProcessingMinutes}min`, 120, y);
+            y += 6;
+            doc.text(`Quantidade: ${calc.quantity} peça(s)`, 20, y);
+
+            // Breakdown de Custos
+            y += 12;
+            doc.setFont(undefined, 'bold');
+            doc.text('BREAKDOWN DE CUSTOS', 20, y);
+            doc.setFont(undefined, 'normal');
+            y += 7;
+            
+            const costs = [
+                ['Filamento', formatter.format(calc.filamentCost)],
+                ['Energia', formatter.format(calc.energyCost)],
+                ['Desgaste', formatter.format(calc.equipmentWear)],
+                ['Mão de Obra', formatter.format(calc.laborCost)],
+                ['Embalagem', formatter.format(calc.packagingCost)]
+            ];
+
+            costs.forEach(([label, value]) => {
+                doc.text(label, 20, y);
+                doc.text(value, 190, y, { align: 'right' });
+                y += 6;
+            });
+
+            // Totais
+            y += 6;
+            doc.setDrawColor(102, 126, 234);
+            doc.line(20, y, 190, y);
+            y += 8;
+            
+            doc.setFont(undefined, 'bold');
+            doc.setFontSize(11);
+            doc.text('Custo de Produção (unitário):', 20, y);
+            doc.text(formatter.format(calc.totalCostUnit), 190, y, { align: 'right' });
+            
+            y += 8;
+            doc.setFontSize(14);
+            doc.setTextColor(34, 197, 94);
+            doc.text('PREÇO DE VENDA (unitário):', 20, y);
+            doc.text(formatter.format(calc.suggestedPriceUnit), 190, y, { align: 'right' });
+            doc.setTextColor(0, 0, 0);
+
+            if (calc.quantity > 1) {
+                y += 10;
+                doc.setFontSize(12);
+                doc.setFont(undefined, 'bold');
+                doc.text(`TOTAL PARA ${calc.quantity} PEÇAS:`, 20, y);
+                doc.text(formatter.format(calc.totalRevenue), 190, y, { align: 'right' });
+            }
+
+            // Observações
+            if (calc.observations) {
+                y += 12;
+                doc.setFontSize(10);
+                doc.setFont(undefined, 'bold');
+                doc.text('OBSERVAÇÕES:', 20, y);
+                doc.setFont(undefined, 'normal');
+                y += 6;
+                const lines = doc.splitTextToSize(calc.observations, 170);
+                doc.text(lines, 20, y);
+                y += lines.length * 5;
+            }
+
+            // Rodapé
+            doc.setFontSize(8);
+            doc.setTextColor(128, 128, 128);
+            doc.text('</> Studio 3D - Impressão 3D Profissional', 105, 280, { align: 'center' });
+            doc.text('Orçamento gerado automaticamente - Valores sujeitos a alteração', 105, 285, { align: 'center' });
+
+            // Salvar
+            const filename = `Orcamento_${calc.quoteNumber}_${calc.projectName || 'Studio3D'}.pdf`.replace(/\s+/g, '_');
+            doc.save(filename);
+        }
+
+        function exportCSV() {
+            if (!lastCalculation) {
+                alert('Por favor, calcule o preço primeiro!');
+                return;
+            }
+
+            const calc = lastCalculation;
+            const formatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+            const csvData = [
+                ['ORÇAMENTO - </> STUDIO 3D'],
+                [''],
+                ['Informações do Orçamento'],
+                ['Número do Orçamento', calc.quoteNumber],
+                ['Data', calc.date],
+                ['Cliente', calc.clientName || '-'],
+                ['Projeto', calc.projectName || '-'],
+                ['Validade (dias)', calc.validityDays],
+                [''],
+                ['Especificações Técnicas'],
+                ['Peso da Peça (g)', calc.filamentoWeight],
+                ['Peso dos Suportes (g)', calc.supportWeight],
+                ['Custo do Rolo (R$)', calc.spoolCost],
+                ['Peso do Rolo (g)', calc.spoolWeight],
+                ['Consumo da Impressora (W)', calc.printerWattage],
+                ['Tempo de Impressão (horas)', calc.printTimeHours],
+                ['Tempo de Impressão (minutos)', calc.printTimeMinutes],
+                ['Tarifa de Energia (R$/kWh)', calc.energyRate],
+                ['Custo de Desgaste (R$)', calc.equipmentWear],
+                ['Valor da Hora (R$/h)', calc.hourlyRate],
+                ['Tempo de Pós-Processamento (h)', calc.postProcessingHours],
+                ['Tempo de Pós-Processamento (min)', calc.postProcessingMinutes],
+                ['Tempo de Design (h)', calc.designTime],
+                ['Embalagem e Envio (R$)', calc.packagingCost],
+                ['Quantidade de Peças', calc.quantity],
+                ['Margem de Lucro (%)', calc.profitMargin],
+                [''],
+                ['Breakdown de Custos'],
+                ['Filamento', formatter.format(calc.filamentCost)],
+                ['Energia', formatter.format(calc.energyCost)],
+                ['Desgaste', formatter.format(calc.equipmentWear)],
+                ['Mão de Obra', formatter.format(calc.laborCost)],
+                ['Embalagem', formatter.format(calc.packagingCost)],
+                [''],
+                ['Totais'],
+                ['Custo de Produção (unitário)', formatter.format(calc.totalCostUnit)],
+                ['Custo Total (quantidade)', formatter.format(calc.totalCostQuantity)],
+                ['Preço de Venda (unitário)', formatter.format(calc.suggestedPriceUnit)],
+                ['Total a Receber', formatter.format(calc.totalRevenue)],
+                [''],
+                ['Observações', calc.observations || '-']
+            ];
+
+            const csvContent = csvData.map(row => row.join(';')).join('\n');
+            const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            
+            const filename = `Orcamento_${calc.quoteNumber}_${calc.projectName || 'Studio3D'}.csv`.replace(/\s+/g, '_');
+            link.setAttribute('href', url);
+            link.setAttribute('download', filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        });
+    </script>
+</body>
+</html>
